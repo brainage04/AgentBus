@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-bus"
+version = "0.1.0"
+description = "Message bus between live coding-agent sessions (omp, agy, Muse, Devin, opencode, Claude Code)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+]
+
+[project.scripts]
+agent-bus = "agent_bus.cli:main"
+agent-busd = "agent_bus.daemon:main"
+agent-bus-mcp = "agent_bus.mcp:main"
+agent-bus-agy-hook = "agent_bus.agy_hook:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"agent_bus.integrations.omp" = ["agent-bus.ts"]
