@@ -9,6 +9,7 @@ import bus_fixture
 from bus_fixture import BusTestCase, make_script
 from agent_bus import core
 from agent_bus.delivery import AdapterBins
+from agent_bus.daemon import _resolve_bin
 
 
 class FakeHarnessBins:
@@ -31,6 +32,19 @@ class PushDeliveryTests(BusTestCase):
         self.addCleanup(__import__("shutil").rmtree, self.fakes.log.parent, True)
         self.bins = self.fakes.bins
         super().setUp()
+
+    def test_missing_adapter_is_not_discovered_after_startup(self):
+        late = self.base / "late-muse"
+        self.server.bins = AdapterBins(muse=_resolve_bin(str(late)))
+        make_script(self.base, late.name, "cat >/dev/null\n")
+        self.register("muse:m1", harness="muse", endpoint_kind="muse_cli")
+        receipt = self.send("muse:m1", "hello")
+        self.assertEqual((receipt["status"], receipt["persisted"]), ("failed", True))
+        self.assertIn("muse", receipt["detail"])
+        self.assertEqual(self.rpc("inbox", peer="muse:m1")["messages"][0]["body"], "hello")
+
+    def test_relative_adapter_path_is_pinned_at_startup(self):
+        self.assertEqual(_resolve_bin(os.path.relpath(self.fakes.muse)), str(self.fakes.muse))
 
     def test_agy_push_uses_a_scrubbed_environment_and_the_peer_credentials(self):
         os.environ["SECRET_LEAK"] = "leaked"

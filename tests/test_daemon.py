@@ -41,6 +41,20 @@ class PeerLifecycleTests(BusTestCase):
             self.send("nobody", "hi")
         self.assertEqual(ctx.exception.code, "peer_not_found")
 
+    def test_unicode_names_resolve_and_detect_ambiguity(self):
+        self.register("cli:a", name="Équipe")
+        self.assertEqual(self.send("équipe", "hi")["recipient_peer_id"], "cli:a")
+        self.register("cli:b", name="équipe")
+        with self.assertRaises(core.AgentBusError) as ctx:
+            self.send("ÉQUIPE", "hi")
+        self.assertEqual(ctx.exception.code, "ambiguous_peer")
+
+    def test_pid_session_names_distinguish_peers_in_the_same_directory(self):
+        for harness in ("opencode", "devin"):
+            peers = [self.register(f"{harness}:{harness}-pid-{pid}", harness=harness) for pid in (1234, 1235)]
+            for peer in peers:
+                self.assertEqual(self.send(peer["name"], "hi")["recipient_peer_id"], peer["peer_id"])
+
     def test_dead_peers_are_pruned(self):
         child = subprocess.Popen(["sleep", "60"])
         self.addCleanup(bus_fixture.stop_process, child)
@@ -337,6 +351,18 @@ class MessagingTests(BusTestCase):
         res = self.rpc("broadcast", body="omp only", harness="omp", include_self=True)
         self.assertEqual(res["count"], 2)
         self.assertEqual(self.rpc("broadcast", body="nobody", harness="muse")["count"], 0)
+
+    def test_page_limit_reports_more_mail_and_drain_only_acks_the_page(self):
+        self.register("cli:a")
+        for body in ("first", "second"):
+            self.send("cli:a", body)
+        for action in ("inbox", "drain"):
+            page = self.rpc(action, peer="cli:a", limit=1)
+            self.assertTrue(page["truncated"])
+            self.assertEqual([m["body"] for m in page["messages"]], ["first"])
+        last = self.rpc("drain", peer="cli:a", limit=1)
+        self.assertFalse(last["truncated"])
+        self.assertEqual([m["body"] for m in last["messages"]], ["second"])
 
     def test_inbox_is_capped_by_response_size(self):
         self.register("cli:a")

@@ -7,6 +7,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import agentBusExtension, { deliverIncomingFrame, socketPathForSession } from "./agent-bus.ts";
 
 const SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -166,6 +167,40 @@ test("extension authenticates the push token, delivers urgent and normal message
 	assert.equal(fs.existsSync(sockPath), false);
 	const after = await runBus(["peers", "--json"], cwd);
 	assert.equal(JSON.parse(after.stdout).count, 0);
+});
+
+test("a second process opening the same session leaves the first reachable", async () => {
+	const { tmp, cwd } = useBus();
+	const { handlers, delivered } = createMockPi();
+	const ctx = { cwd, sessionManager: { getSessionId: () => "shared" } };
+	await handlers.get("session_start")!({}, ctx);
+	cleanups.push(async () => { await handlers.get("session_shutdown")!({}, ctx); });
+
+	const wrapper = path.join(tmp, "omp");
+	fs.writeFileSync(wrapper, '#!/bin/sh\n"$@"\n', { mode: 0o755 });
+	const child = `
+		import extension from ${JSON.stringify(new URL("./agent-bus.ts", import.meta.url).href)};
+		const handlers = new Map();
+		extension({ on: (name, fn) => handlers.set(name, fn), registerTool() {} });
+		const ctx = { cwd: process.cwd(), sessionManager: { getSessionId: () => "shared" } };
+		await handlers.get("session_start")({}, ctx);
+		await handlers.get("session_shutdown")({}, ctx);
+	`;
+	await promisify(execFile)(wrapper, [process.execPath, "--input-type=module", "-e", child], { cwd });
+	const send = await runBus(["send", "--to", "omp:shared", "--json", "still here"], cwd);
+	assert.equal(send.code, 0, send.stderr);
+	assert.equal(JSON.parse(send.stdout).status, "delivered_push");
+	assert.equal(delivered.length, 1);
+});
+
+test("extension reports an overlong socket path before listening", async () => {
+	const { runtimeDir, cwd } = useBus();
+	setEnv({ AGENT_BUS_RUNTIME_DIR: path.join(runtimeDir, "é".repeat(40)) });
+	const { handlers } = createMockPi();
+	const errors: string[] = [];
+	const ctx = { cwd, sessionManager: { getSessionId: () => "long" }, ui: { notify: (text: string) => errors.push(text) } };
+	await handlers.get("session_start")!({}, ctx);
+	assert.match(errors.join(" "), /AGENT_BUS_RUNTIME_DIR/);
 });
 
 test("extension registers under AGENT_BUS_NAME when it is set", async () => {

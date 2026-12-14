@@ -18,6 +18,13 @@ class RuntimeDirTests(unittest.TestCase):
         # Muse removes XDG_RUNTIME_DIR from MCP child processes.
         self.assertEqual(core.runtime_dir({}), Path(f"/run/user/{os.getuid()}/agent-bus"))
 
+    def test_runtime_directory_must_fit_the_omp_socket_in_bytes(self):
+        for directory in ("/" + "x" * 90, "/" + "é" * 45):
+            with self.subTest(directory=directory):
+                with self.assertRaises(core.AgentBusError) as ctx:
+                    core.runtime_dir({"AGENT_BUS_RUNTIME_DIR": directory})
+                self.assertEqual(ctx.exception.code, "invalid_runtime_dir")
+
     def test_relative_and_overlong_paths_are_rejected(self):
         with self.assertRaises(core.AgentBusError):
             core.runtime_dir({"AGENT_BUS_RUNTIME_DIR": "relative/dir"})
