@@ -2,7 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First public release, extracted from a private setup with its history.
+First public release.
 
 - One daemon (`agent-busd`) with a Unix socket, SQLite peer roster and mailbox, and push delivery to omp, `agy`, Muse and opencode.
 - Clients: `agent-bus` CLI, `agent-bus-mcp` stdio MCP server, omp extension and `agy` hook. `agent-bus install` configures them.

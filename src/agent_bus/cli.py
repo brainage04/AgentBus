@@ -141,13 +141,9 @@ def _cmd_broadcast(args: argparse.Namespace) -> int:
 
 def _cmd_inbox(args: argparse.Namespace) -> int:
     peer = _self_peer(args)
-    if args.ack and not args.all:
-        res = core.bus_request("drain", {"peer": peer, "limit": args.limit, "ack": True})
-    else:
-        res = core.bus_request("inbox", {"peer": peer, "unread_only": not args.all, "limit": args.limit})
-        ids = [m["msg_id"] for m in res["messages"] if m.get("acked_at") is None]
-        if args.ack and ids:
-            core.bus_request("ack", {"peer": res["peer_id"], "msg_ids": ids})
+    res = core.bus_request("drain" if args.ack else "inbox", {
+        "peer": peer, "unread_only": not args.all, "limit": args.limit,
+    })
     if args.json:
         _print_json(res)
         return 0

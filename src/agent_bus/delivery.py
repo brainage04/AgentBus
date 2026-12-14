@@ -20,9 +20,9 @@ SOCKET_RECV_CHUNK = 4096
 class AdapterBins:
     """Executables the daemon runs to push into `agy`, `muse` and `opencode` sessions (resolved through PATH)."""
 
-    agy: str = "agy"
-    muse: str = "muse"
-    opencode: str = "opencode"
+    agy: str | None = None
+    muse: str | None = None
+    opencode: str | None = None
 
 
 def _failed_deadline() -> tuple[str, str]:
@@ -34,6 +34,8 @@ def _run(cmd: list[str], env: dict[str, str], timeout: float, stdin: str | None 
 
 
 def _deliver_agy(rdir: Path, recipient: dict, msg: dict, formatted: str, bins: AdapterBins, timeout: float) -> tuple[str, str]:
+    if bins.agy is None:
+        return "failed", "agy executable unavailable at daemon startup"
     try:
         secrets = core.read_peer_secrets(rdir, recipient["peer_id"])
     except core.AgentBusError as exc:
@@ -129,6 +131,8 @@ def _deliver_omp(rdir: Path, recipient: dict, msg: dict, formatted: str, deadlin
 
 
 def _deliver_muse(recipient: dict, formatted: str, bins: AdapterBins, timeout: float) -> tuple[str, str]:
+    if bins.muse is None:
+        return "failed", "muse executable unavailable at daemon startup"
     env = core.build_minimal_env(None, allowlist=core.ADAPTER_ENV_ALLOWLIST)
     try:
         proc = _run([bins.muse, "session-message", "send", "--target", recipient["session_id"]], env, timeout, stdin=formatted)
@@ -143,6 +147,8 @@ def _deliver_muse(recipient: dict, formatted: str, bins: AdapterBins, timeout: f
 
 
 def _deliver_opencode(recipient: dict, formatted: str, bins: AdapterBins, timeout: float) -> tuple[str, str]:
+    if bins.opencode is None:
+        return "failed", "opencode executable unavailable at daemon startup"
     server_url = (recipient.get("endpoint_ref") or "").strip()
     if server_url and not core.LOCAL_HTTP_URL_RE.match(server_url):
         return "failed", "invalid non-loopback opencode server URL; message persisted in mailbox"

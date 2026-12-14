@@ -14,7 +14,7 @@ agent-bus install --apply omp     # copies agent-bus.ts to ~/.omp/agent/extensio
 
 The extension needs `agent-bus` on `PATH`. Set `AGENT_BUS_BIN` to a full path otherwise. On `session_start` it opens a private socket in the runtime directory, registers `omp:<session id>` with a random push token, and sends a heartbeat every 60 seconds. A message from another session arrives as a follow-up (or as a steer when its priority is `urgent`) and starts a turn when the agent is idle. Sub-agent sessions are not registered.
 
-Set `AGENT_BUS_NAME` to choose the peer name. Without it the extension uses the omp session title. Opening the same omp session in two processes breaks live push for the first one, because the second removes the first's socket.
+Set `AGENT_BUS_NAME` to choose the peer name. Without it the extension uses the omp session title. If two processes open the same session, the first keeps its registration and receives live messages.
 
 ## Antigravity (`agy`)
 

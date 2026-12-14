@@ -282,7 +282,7 @@ class Dispatcher:
         peer_id = self._mailbox_peer_id(params, "drain")
         msgs, truncated = self.store.read_mailbox(
             peer_id=peer_id,
-            unread_only=True,
+            unread_only=bool(params.get("unread_only", True)),
             undelivered_only=bool(params.get("undelivered_only", False)),
             limit=_int_param(params.get("limit", core.DEFAULT_INBOX_LIMIT), "limit"),
             ack=bool(params.get("ack", True)),
@@ -368,8 +368,7 @@ def _write_pid_file(rdir: Path) -> Path:
 
 
 def run_daemon(rdir: Path, bins: AdapterBins) -> int:
-    if not rdir.is_absolute():
-        raise core.AgentBusError("invalid_runtime_dir", f"Runtime directory must be absolute: {rdir}")
+    core.validate_runtime_dir(rdir)
     clean_env = core.build_minimal_env()
     os.environ.clear()
     os.environ.update(clean_env)
@@ -424,9 +423,9 @@ def run_daemon(rdir: Path, bins: AdapterBins) -> int:
     return 0
 
 
-def _resolve_bin(name: str) -> str:
-    """Pin an adapter executable to an absolute path when the daemon starts, so a later PATH cannot change it."""
-    return shutil.which(name) or name
+def _resolve_bin(name: str) -> str | None:
+    executable = shutil.which(name)
+    return os.path.abspath(executable) if executable else None
 
 
 def main(argv: list[str] | None = None) -> int:

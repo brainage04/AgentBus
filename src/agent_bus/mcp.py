@@ -19,7 +19,6 @@ SERVER_NAME = "agent-bus"
 SUPPORTED_PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 HEARTBEAT_INTERVAL_S = 60.0
-SELF_REGISTERING_HARNESSES = ("agy", "omp")
 JSONRPC_PARSE_ERROR = -32700
 JSONRPC_INVALID_REQUEST = -32600
 JSONRPC_METHOD_NOT_FOUND = -32601
@@ -119,7 +118,7 @@ class McpSession:
             harness, host_pid = self.harness_override, core.find_harness_pid(self.harness_override, fallback_pid=os.getpid())
         else:
             harness, host_pid = core.detect_hosting_harness(env=env)
-        if harness in SELF_REGISTERING_HARNESSES:
+        if harness in core.SELF_REGISTERING_HARNESSES:
             return self.peer_id
         params = build_register_params(env, harness=harness, pid=host_pid)
         core.bus_request("register", params, env=env)

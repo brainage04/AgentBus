@@ -62,9 +62,9 @@ Per-harness setup, manual configuration snippets and known limits are in [docs/h
 
 | Item | Default | Override |
 |---|---|---|
-| Runtime directory (socket, database, secrets, daemon log) | `$XDG_RUNTIME_DIR/agent-bus`, else `/run/user/<uid>/agent-bus` | `AGENT_BUS_RUNTIME_DIR` (absolute path, at most 100 characters including `bus.sock`) |
-| Peer name | `AGENT_BUS_NAME`, else `<directory>-<session id prefix>` | `--name` on `agent-bus register` |
-| Peer ID of the current session | `AGENT_BUS_PEER_ID`, else `<harness>:<session id>` from the harness's session variable | `--peer` on most commands |
+| Runtime directory (socket, database, secrets, daemon log) | `$XDG_RUNTIME_DIR/agent-bus`, else `/run/user/<uid>/agent-bus` | `AGENT_BUS_RUNTIME_DIR` (absolute directory path, at most 81 bytes to leave room for the omp socket filename) |
+| Peer name | `AGENT_BUS_NAME`, else `<directory>-<session id prefix>` or `<directory>-<harness>-<pid>` for process-based sessions | `--name` on `agent-bus register` |
+| Peer ID of the current session | `AGENT_BUS_PEER_ID`, else `<harness>:<session id>` from the hosting harness (`PI_SESSION_ID` for omp) or its process ID | `--peer` on most commands |
 | `agy` hook state | `$XDG_STATE_HOME/agent-bus`, else `~/.local/state/agent-bus` | `XDG_STATE_HOME` |
 
 The runtime directory is on a tmpfs in a normal systemd session, so the roster and mailboxes do not survive a reboot. Acknowledged messages are deleted after 7 days and all messages after 30 days.

@@ -31,7 +31,7 @@ def build_register_params(
     if pid is None:
         pid = host_pid if host_pid is not None else core.find_harness_pid(harness)
     env_session = core.session_id_from_env(harness, env)
-    session_id = session_id or env_session or f"{harness}-pid-{pid}"
+    session_id = session_id or env_session or core.pid_session_id(harness, pid)
     explicit_session = bool(env_session)
 
     if not endpoint_kind:

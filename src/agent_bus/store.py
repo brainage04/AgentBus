@@ -77,6 +77,7 @@ class BusStore:
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.db_file), check_same_thread=False, timeout=SQLITE_CONNECT_TIMEOUT_S)
         self._conn.row_factory = sqlite3.Row
+        self._conn.create_function("unicode_lower", 1, str.lower, deterministic=True)
         os.chmod(self.db_file, core.PRIVATE_FILE_MODE)
         self._init_schema()
 
@@ -313,8 +314,8 @@ class BusStore:
             row = self._conn.execute("SELECT * FROM peers WHERE peer_id = ?", (key,)).fetchone()
             if row is not None:
                 return self._peer(row)
-            for label, sql in (("session_id", "session_id = ?"), ("name", "lower(name) = lower(?)")):
-                rows = self._conn.execute(f"SELECT * FROM peers WHERE {sql}", (key,)).fetchall()
+            for label, sql, value in (("session_id", "session_id = ?", key), ("name", "unicode_lower(name) = ?", key.lower())):
+                rows = self._conn.execute(f"SELECT * FROM peers WHERE {sql}", (value,)).fetchall()
                 if len(rows) == 1:
                     return self._peer(rows[0])
                 if len(rows) > 1:
@@ -408,27 +409,34 @@ class BusStore:
         """Select (and with `ack` atomically acknowledge) a peer's messages, oldest unread first."""
         clamped = max(1, min(int(limit), core.MAX_INBOX_LIMIT))
         clauses = ["recipient_peer_id = ?"]
-        if unread_only or ack:
+        if unread_only:
             clauses.append("acked_at IS NULL")
         if undelivered_only:
             clauses.append("delivery_status IN ('queued_mailbox', 'failed')")
-        order = "ASC" if (unread_only or ack) else "DESC"
+        order = "ASC" if unread_only else "DESC"
         with self._lock:
             rows = self._conn.execute(
                 f"SELECT * FROM messages WHERE {' AND '.join(clauses)} ORDER BY created_at {order} LIMIT ?",
-                (peer_id, clamped),
+                (peer_id, clamped + 1),
             ).fetchall()
+            more = len(rows) > clamped
+            if more:
+                rows.pop()
             msgs, truncated = self._cap_by_bytes([self._msg(r) for r in rows])
-            if ack and msgs:
+            if ack:
                 now = time.time()
-                self._conn.executemany(
-                    "UPDATE messages SET acked_at = ?, acked_by = ? WHERE msg_id = ? AND acked_at IS NULL",
-                    [(now, peer_id, m["msg_id"]) for m in msgs],
-                )
-                self._conn.commit()
+                updates = []
                 for m in msgs:
-                    m["acked_at"], m["acked_by"] = now, peer_id
-            return msgs, truncated
+                    if m["acked_at"] is None:
+                        m["acked_at"], m["acked_by"] = now, peer_id
+                        updates.append((now, peer_id, m["msg_id"]))
+                if updates:
+                    self._conn.executemany(
+                        "UPDATE messages SET acked_at = ?, acked_by = ? WHERE msg_id = ? AND acked_at IS NULL",
+                        updates,
+                    )
+                    self._conn.commit()
+            return msgs, more or truncated
 
     def ack_messages(self, *, peer_id: str, msg_ids: list[str] | None, ack_all: bool) -> int:
         now = time.time()

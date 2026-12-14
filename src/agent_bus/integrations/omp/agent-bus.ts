@@ -18,6 +18,7 @@ const SOCKET_IDLE_TIMEOUT_MS = 5_000;
 const PRIVATE_DIR_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
 const SOCKET_HASH_CHARS = 16;
+const MAX_SOCKET_PATH_BYTES = 107;
 const PUSH_TOKEN_BYTES = 32;
 const HARNESSES = ["agy", "omp", "muse", "opencode", "claude", "devin", "cli"];
 
@@ -69,7 +70,7 @@ function ensurePrivateDir(dirPath: string): boolean {
 }
 
 export function socketPathForSession(runtimeDir: string, sessionId: string): string {
-	const hash = crypto.createHash("sha256").update(sessionId).digest("hex").slice(0, SOCKET_HASH_CHARS);
+	const hash = crypto.createHash("sha256").update(`${process.pid}:${sessionId}`).digest("hex").slice(0, SOCKET_HASH_CHARS);
 	return path.join(runtimeDir, `omp-${hash}.sock`);
 }
 
@@ -282,9 +283,12 @@ export default function agentBusExtension(pi: ExtensionAPI): void {
 			const rdir = resolveRuntimeDir(process.env);
 			if (!rdir) return;
 
-			if (!ensurePrivateDir(rdir)) return;
-
 			const sockPath = socketPathForSession(rdir, sessionId);
+			if (Buffer.byteLength(sockPath) > MAX_SOCKET_PATH_BYTES) {
+				ctx.ui.notify(`AgentBus socket path exceeds ${MAX_SOCKET_PATH_BYTES} bytes. Set a shorter AGENT_BUS_RUNTIME_DIR.`, "error");
+				return;
+			}
+			if (!ensurePrivateDir(rdir)) return;
 			cleanupSocketOnly(sockPath);
 
 			const pushToken = crypto.randomBytes(PUSH_TOKEN_BYTES).toString("hex");

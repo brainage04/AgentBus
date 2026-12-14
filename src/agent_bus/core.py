@@ -44,7 +44,8 @@ MAX_BROADCAST_WORKERS = 8
 MAX_ANCESTOR_DEPTH = 16
 PRIVATE_DIR_MODE = 0o700
 PRIVATE_FILE_MODE = 0o600
-MAX_SOCKET_PATH_CHARS = 100
+MAX_SOCKET_PATH_BYTES = 107
+OMP_SOCKET_HASH_CHARS = 16
 MIN_SECRET_REDACT_CHARS = 4
 MAX_DETAIL_CHARS = 500
 
@@ -60,9 +61,10 @@ HARNESS_ENDPOINT_ALLOWLIST: dict[str, frozenset[str]] = {
     "devin": frozenset({"mailbox_only"}),
     "cli": frozenset({"mailbox_only"}),
 }
+SELF_REGISTERING_HARNESSES = ("agy", "omp")
 SESSION_ENV_KEYS = (
     ("agy", "ANTIGRAVITY_CONVERSATION_ID"),
-    ("omp", "OMP_SESSION_ID"),
+    ("omp", "PI_SESSION_ID"),
     ("muse", "MUSE_SESSION_ID"),
     ("opencode", "OPENCODE_SESSION_ID"),
     ("claude", "CLAUDE_CODE_SESSION_ID"),
@@ -129,12 +131,17 @@ def runtime_dir(env: dict[str, str] | None = None) -> Path:
     else:
         xdg = source.get("XDG_RUNTIME_DIR", "").strip() or f"/run/user/{os.getuid()}"
         path = Path(xdg) / "agent-bus"
+    return validate_runtime_dir(path)
+
+
+def validate_runtime_dir(path: Path) -> Path:
     if not path.is_absolute():
         raise AgentBusError("invalid_runtime_dir", f"Runtime directory must be absolute: {path}")
-    if len(str(path / "bus.sock")) > MAX_SOCKET_PATH_CHARS:
+    longest = path / f"omp-{'0' * OMP_SOCKET_HASH_CHARS}.sock"
+    if len(os.fsencode(longest)) > MAX_SOCKET_PATH_BYTES:
         raise AgentBusError(
             "invalid_runtime_dir",
-            f"Runtime directory path is too long for a Unix socket ({len(str(path / 'bus.sock'))} > {MAX_SOCKET_PATH_CHARS}): {path}",
+            f"Choose a shorter runtime directory. The omp socket path exceeds {MAX_SOCKET_PATH_BYTES} bytes: {path}",
         )
     return path
 
@@ -384,14 +391,14 @@ def session_id_from_env(harness: str, env: dict[str, str]) -> str:
 def detect_hosting_harness(start_pid: int | None = None, env: dict[str, str] | None = None) -> tuple[str, int]:
     """Identify the harness hosting this process and its long-lived PID."""
     source = env if env is not None else os.environ
-    for harness, key in SESSION_ENV_KEYS:
-        if source.get(key):
-            return harness, find_harness_pid(harness, start_pid, fallback_pid=os.getpid())
+    declared = next((name for name, key in SESSION_ENV_KEYS if source.get(key, "").strip()), None)
     for walk in ancestor_chain(start_pid if start_pid is not None else os.getppid()):
-        for harness, _key in SESSION_ENV_KEYS:
+        for harness, key in SESSION_ENV_KEYS:
             if matches_harness_proc(walk, harness):
+                if declared and harness in SELF_REGISTERING_HARNESSES and not source.get(key, "").strip():
+                    return declared, os.getpid()
                 return harness, walk
-    return "cli", os.getpid()
+    return declared or "cli", os.getpid()
 
 
 def detect_self_peer_id(env: dict[str, str] | None = None) -> str | None:
@@ -399,11 +406,17 @@ def detect_self_peer_id(env: dict[str, str] | None = None) -> str | None:
     explicit = source.get("AGENT_BUS_PEER_ID", "").strip()
     if explicit:
         return explicit
-    for harness, key in SESSION_ENV_KEYS:
-        val = source.get(key, "").strip()
-        if val:
-            return f"{harness}:{val}"
-    return None
+    harness, pid = detect_hosting_harness(env=source)
+    if harness == "cli":
+        return None
+    session = session_id_from_env(harness, source)
+    if not session and harness in SELF_REGISTERING_HARNESSES:
+        return None
+    return f"{harness}:{session or pid_session_id(harness, pid)}"
+
+
+def pid_session_id(harness: str, pid: int) -> str:
+    return f"{harness}-pid-{pid}"
 
 
 def peer_creds_of_socket(conn: socket.socket) -> tuple[int | None, int | None]:
@@ -468,10 +481,13 @@ def derive_peer_name(*, explicit_name: str | None, cwd: str, harness: str, sessi
     if explicit_name and explicit_name.strip():
         return sanitize_header_text(explicit_name.strip(), "name")
     base = strip_invisible_chars(Path(cwd).name)[:MAX_NAME_DIR_CHARS].strip() if cwd and cwd != "/" else ""
+    if base in {"tmp", "home", Path.home().name}:
+        base = ""
+    pid = session_id.removeprefix(f"{harness}-pid-")
+    if pid != session_id and pid.isdecimal():
+        return f"{base}-{harness}-{pid}" if base else f"{harness}-{pid}"
     short = re.sub(r"[^a-zA-Z0-9_-]", "", session_id)[:8] or "session"
-    if base and base not in {"tmp", "home", Path.home().name}:
-        return f"{base}-{short}"
-    return f"{harness}-{short}"
+    return f"{base or harness}-{short}"
 
 
 def validate_endpoint(endpoint_kind: str, endpoint_ref: str | None, rdir: Path) -> str | None:
@@ -490,6 +506,8 @@ def validate_endpoint(endpoint_kind: str, endpoint_ref: str | None, rdir: Path) 
     if endpoint_kind == "omp_socket":
         if not ref or not os.path.isabs(ref):
             raise AgentBusError("invalid_endpoint_ref", "omp_socket requires an absolute socket path")
+        if len(os.fsencode(ref)) > MAX_SOCKET_PATH_BYTES:
+            raise AgentBusError("invalid_endpoint_ref", f"omp_socket path exceeds {MAX_SOCKET_PATH_BYTES} bytes")
         sock_p = Path(ref)
         _check_no_symlink_components(sock_p)
         if sock_p.parent.resolve() != rdir.resolve():
