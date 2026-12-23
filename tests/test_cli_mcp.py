@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import subprocess
@@ -290,16 +291,16 @@ class McpTests(BusTestCase):
 
         with mock.patch.dict(os.environ, {"AGENT_BUS_RUNTIME_DIR": str(self.rdir), "DEVIN_SESSION_ID": "d1"}), \
                 mock.patch.object(mcp, "HEARTBEAT_INTERVAL_S", 0.05):
-            session = mcp.McpSession(harness_override="devin")
-            self.addCleanup(session.close)
-            self.assertEqual(session.ensure_registered(), "devin:d1")
-            self.assertTrue(self.rpc("deregister", peer="devin:d1")["removed"])
-            for _ in range(100):
-                if any(p["peer_id"] == "devin:d1" for p in self.rpc("peers")["peers"]):
-                    break
-                time.sleep(0.05)
-            self.assertEqual([p["peer_id"] for p in self.rpc("peers")["peers"]], ["devin:d1"])
-            self.assertEqual(self.send("devin:d1", "still reachable")["status"], "queued_mailbox")
+            os.environ.pop("AGENT_BUS_PEER_ID", None)
+            with contextlib.closing(mcp.McpSession(harness_override="devin")) as session:
+                self.assertEqual(session.ensure_registered(), "devin:d1")
+                self.assertTrue(self.rpc("deregister", peer="devin:d1")["removed"])
+                for _ in range(100):
+                    if any(p["peer_id"] == "devin:d1" for p in self.rpc("peers")["peers"]):
+                        break
+                    time.sleep(0.05)
+                self.assertEqual([p["peer_id"] for p in self.rpc("peers")["peers"]], ["devin:d1"])
+                self.assertEqual(self.send("devin:d1", "still reachable")["status"], "queued_mailbox")
 
     def test_protocol_errors(self):
         proc = self.start_mcp(DEVIN_SESSION_ID="d1")

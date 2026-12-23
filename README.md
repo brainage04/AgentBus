@@ -43,7 +43,7 @@ agent-bus install
 agent-bus install --apply agy opencode devin omp
 ```
 
-With `--apply`, `agent-bus install` merges MCP server entries into the config files of `agy`, opencode and Devin, writes the `agy` hooks, and copies the omp extension to `~/.omp/agent/extensions/`. Without `--apply` it only previews those changes. In both modes it prints the `claude mcp add` and `muse mcp add` commands, and with `--apply` it also runs those two commands when the executables are on `PATH`. Restart each harness afterwards.
+With `--apply`, `agent-bus install` merges MCP server entries into the config files of `agy`, opencode and Devin, writes the `agy` hooks, and copies the omp extension to `~/.omp/agent/extensions/`. Without `--apply` it only previews those changes. In both modes it prints the `claude mcp add` and `muse mcp add` commands when Claude or Muse is selected, as they are by default, and with `--apply` it also runs those two commands when the executables are on `PATH`. Restart each harness afterwards.
 
 Check the result from any shell:
 
