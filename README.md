@@ -63,7 +63,7 @@ Per-harness setup, manual configuration snippets and known limits are in [docs/h
 | Item | Default | Override |
 |---|---|---|
 | Runtime directory (socket, database, secrets, daemon log) | `$XDG_RUNTIME_DIR/agent-bus`, else `/run/user/<uid>/agent-bus` | `AGENT_BUS_RUNTIME_DIR` (absolute directory path, at most 81 bytes to leave room for the omp socket filename) |
-| Peer name | `AGENT_BUS_NAME`, else `<directory>-<session id prefix>` or `<directory>-<harness>-<pid>` for process-based sessions; when the directory name is `/`, `tmp` or the home directory it is `<harness>-…` instead, and the session prefix is up to 8 characters after dropping characters outside `[A-Za-z0-9_-]` | `--name` on `agent-bus register` |
+| Peer name | `AGENT_BUS_NAME`, else `<directory>-<session id prefix>` or `<directory>-<harness>-<pid>` for process-based sessions. When the directory name is `/`, `tmp` or the home directory it is `<harness>-…` instead. The session prefix is up to 8 characters after dropping characters outside `[A-Za-z0-9_-]` | `--name` on `agent-bus register` |
 | Peer ID of the current session | `AGENT_BUS_PEER_ID`, else `<harness>:<session id>` from the hosting harness (`PI_SESSION_ID` for omp), or `<harness>:<harness>-pid-<pid>` for process-based sessions | `--peer` on most commands |
 | `agy` hook state | `$XDG_STATE_HOME/agent-bus` when `XDG_STATE_HOME` is absolute, else `~/.local/state/agent-bus` | absolute `XDG_STATE_HOME` |
 

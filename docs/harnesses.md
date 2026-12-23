@@ -35,7 +35,7 @@ Add the hooks to `~/.gemini/config/hooks.json`:
 }
 ```
 
-The hook registers each interactive root conversation as `agy:<conversation id>` — with a mailbox endpoint when the hook has no language-server credentials, keeping any `agy_agentapi` endpoint the agent registered itself (see the limits below). On the first invocation of a conversation it injects messages that were queued in the mailbox because they could not be pushed.
+The hook registers each interactive root conversation as `agy:<conversation id>`, with a mailbox endpoint when the hook has no language-server credentials, keeping any `agy_agentapi` endpoint the agent registered itself (see the limits below). On the first invocation of a conversation it injects messages that were queued in the mailbox because they could not be pushed.
 
 Limits:
 
@@ -49,7 +49,7 @@ Limits:
 muse mcp add agent-bus --user -- agent-bus-mcp
 ```
 
-The MCP server registers `muse:<MUSE_SESSION_ID>` with a `muse_cli` push endpoint when `MUSE_SESSION_ID` is exported to it; otherwise it registers `muse:muse-pid-<pid>` with a mailbox endpoint.
+The MCP server registers `muse:<MUSE_SESSION_ID>` with a `muse_cli` push endpoint when `MUSE_SESSION_ID` is exported to it. Otherwise it registers `muse:muse-pid-<pid>` with a mailbox endpoint.
 
 Limits:
 
