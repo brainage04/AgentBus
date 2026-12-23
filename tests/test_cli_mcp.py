@@ -82,6 +82,12 @@ class CliTests(BusTestCase):
         peer = json.loads(res.stdout)["peer"]
         self.assertEqual((peer["peer_id"], peer["harness"], peer["name"], peer["endpoint_kind"]), ("devin:dev-9", "devin", "devy", "mailbox_only"))
 
+    def test_register_without_a_harness_process_keeps_the_peer_alive_after_the_command_exits(self):
+        res = self.run_cli("register", "--json", env={"DEVIN_SESSION_ID": "dev-9"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["peer"]["pid"], os.getpid())
+        self.assertEqual([p["peer_id"] for p in self.rpc("peers")["peers"]], ["devin:dev-9"])
+
     def test_agy_registration_without_credentials_explains_the_cause(self):
         res = self.run_cli("register", "--harness", "agy", "--session-id", "c1", "--pid", str(os.getpid()), "--endpoint-kind", "agy_agentapi")
         self.assertEqual(res.returncode, 1)
@@ -276,6 +282,24 @@ class McpTests(BusTestCase):
         self.call(proc, 1, "initialize", {})
         peers, _ = self.tool(proc, 2, "agent_bus_peers", {})
         self.assertEqual(peers["count"], 0)
+
+    def test_a_session_whose_registration_disappears_registers_again_on_the_next_heartbeat(self):
+        import time
+        from unittest import mock
+        from agent_bus import mcp
+
+        with mock.patch.dict(os.environ, {"AGENT_BUS_RUNTIME_DIR": str(self.rdir), "DEVIN_SESSION_ID": "d1"}), \
+                mock.patch.object(mcp, "HEARTBEAT_INTERVAL_S", 0.05):
+            session = mcp.McpSession(harness_override="devin")
+            self.addCleanup(session.close)
+            self.assertEqual(session.ensure_registered(), "devin:d1")
+            self.assertTrue(self.rpc("deregister", peer="devin:d1")["removed"])
+            for _ in range(100):
+                if any(p["peer_id"] == "devin:d1" for p in self.rpc("peers")["peers"]):
+                    break
+                time.sleep(0.05)
+            self.assertEqual([p["peer_id"] for p in self.rpc("peers")["peers"]], ["devin:d1"])
+            self.assertEqual(self.send("devin:d1", "still reachable")["status"], "queued_mailbox")
 
     def test_protocol_errors(self):
         proc = self.start_mcp(DEVIN_SESSION_ID="d1")

@@ -37,7 +37,7 @@ def _cmd_register(args: argparse.Namespace) -> int:
     harness, pid = args.harness, args.pid
     if not harness:
         harness, host_pid = core.detect_hosting_harness(env=env)
-        pid = pid or (os.getppid() if harness == "cli" else host_pid)
+        pid = pid or (os.getppid() if host_pid == os.getpid() else host_pid)
     params = build_register_params(
         env,
         harness=harness,

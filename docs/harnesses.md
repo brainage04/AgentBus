@@ -1,6 +1,6 @@
 # Harness setup and limits
 
-`agent-bus install --apply` performs the steps below. This page lists the manual equivalents and what each harness cannot do. Restart a harness after changing its configuration.
+`agent-bus install --apply` performs the steps below, except merging the Claude Code hook snippet, which it only prints. This page lists the manual equivalents and what each harness cannot do. Restart a harness after changing its configuration.
 
 The examples assume `agent-bus-mcp` and `agent-bus-agy-hook` are on `PATH`. If they are not, use `python3 -m agent_bus.mcp` and `python3 -m agent_bus.agy_hook` with the Python that has AgentBus installed.
 
@@ -14,7 +14,7 @@ agent-bus install --apply omp     # copies agent-bus.ts to ~/.omp/agent/extensio
 
 The extension needs `agent-bus` on `PATH`. Set `AGENT_BUS_BIN` to a full path otherwise. On `session_start` it opens a private socket in the runtime directory, registers `omp:<session id>` with a random push token, and sends a heartbeat every 60 seconds. A message from another session arrives as a follow-up (or as a steer when its priority is `urgent`) and starts a turn when the agent is idle. Sub-agent sessions are not registered.
 
-Set `AGENT_BUS_NAME` to choose the peer name. Without it the extension uses the omp session title. If two processes open the same session, the first keeps its registration and receives live messages.
+Set `AGENT_BUS_NAME` to choose the peer name. Without it the extension uses the omp session title when one is available, otherwise the derived directory-and-session name (see the paths table in README). If two processes open the same session, the first keeps its registration and receives live messages.
 
 ## Antigravity (`agy`)
 
@@ -35,7 +35,7 @@ Add the hooks to `~/.gemini/config/hooks.json`:
 }
 ```
 
-The hook registers each interactive root conversation as `agy:<conversation id>` with a mailbox endpoint. On the first invocation of a conversation it injects messages that were queued in the mailbox because they could not be pushed.
+The hook registers each interactive root conversation as `agy:<conversation id>` — with a mailbox endpoint when the hook has no language-server credentials, keeping any `agy_agentapi` endpoint the agent registered itself (see the limits below). On the first invocation of a conversation it injects messages that were queued in the mailbox because they could not be pushed.
 
 Limits:
 
@@ -49,7 +49,7 @@ Limits:
 muse mcp add agent-bus --user -- agent-bus-mcp
 ```
 
-The MCP server registers `muse:<MUSE_SESSION_ID>` with a `muse_cli` push endpoint.
+The MCP server registers `muse:<MUSE_SESSION_ID>` with a `muse_cli` push endpoint when `MUSE_SESSION_ID` is exported to it; otherwise it registers `muse:muse-pid-<pid>` with a mailbox endpoint.
 
 Limits:
 
@@ -64,7 +64,7 @@ Add the server to `~/.config/devin/mcp_config.json`:
 { "mcpServers": { "agent-bus": { "command": "agent-bus-mcp", "args": [], "transport": "stdio" } } }
 ```
 
-The server registers `devin:devin-pid-<pid>` with a mailbox endpoint. Devin has no push route, so the agent reads messages with `agent_bus_inbox`.
+The server registers `devin:<DEVIN_SESSION_ID>` with a mailbox endpoint when `DEVIN_SESSION_ID` is exported to it, otherwise `devin:devin-pid-<pid>`. Devin has no push route, so the agent reads messages with `agent_bus_inbox`.
 
 ## opencode
 
@@ -93,7 +93,7 @@ To inject waiting messages at each prompt, merge this into `~/.claude/settings.j
 { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "agent-bus drain-hook --harness claude --hook-event UserPromptSubmit --ack" }] }] } }
 ```
 
-The MCP server registers `claude:<CLAUDE_CODE_SESSION_ID>`. The hook drains the mailbox of the peer registered by the Claude process it runs under, so it keeps working after `/clear`, when the session ID changes. Without a registered Claude peer above it, the hook falls back to `AGENT_BUS_PEER_ID` or `CLAUDE_CODE_SESSION_ID`.
+The MCP server registers `claude:<CLAUDE_CODE_SESSION_ID>`, or `claude:claude-pid-<pid>` when that variable is not exported to it. The hook drains the mailbox of the peer registered by the Claude process it runs under, so it keeps working after `/clear`, when the session ID changes. Without a registered Claude peer above it, the hook falls back to `AGENT_BUS_PEER_ID` or `CLAUDE_CODE_SESSION_ID`.
 
 ## Any other shell or tool
 

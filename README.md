@@ -43,7 +43,7 @@ agent-bus install
 agent-bus install --apply agy opencode devin omp
 ```
 
-`agent-bus install` merges MCP server entries into the JSON configs of `agy`, opencode and Devin, writes the `agy` hooks, copies the omp extension to `~/.omp/agent/extensions/`, and prints the `claude mcp add` and `muse mcp add` commands. With `--apply` it also runs those two commands when the executables are on `PATH`. Restart each harness afterwards.
+With `--apply`, `agent-bus install` merges MCP server entries into the config files of `agy`, opencode and Devin, writes the `agy` hooks, and copies the omp extension to `~/.omp/agent/extensions/`. Without `--apply` it only previews those changes. In both modes it prints the `claude mcp add` and `muse mcp add` commands, and with `--apply` it also runs those two commands when the executables are on `PATH`. Restart each harness afterwards.
 
 Check the result from any shell:
 
@@ -63,9 +63,9 @@ Per-harness setup, manual configuration snippets and known limits are in [docs/h
 | Item | Default | Override |
 |---|---|---|
 | Runtime directory (socket, database, secrets, daemon log) | `$XDG_RUNTIME_DIR/agent-bus`, else `/run/user/<uid>/agent-bus` | `AGENT_BUS_RUNTIME_DIR` (absolute directory path, at most 81 bytes to leave room for the omp socket filename) |
-| Peer name | `AGENT_BUS_NAME`, else `<directory>-<session id prefix>` or `<directory>-<harness>-<pid>` for process-based sessions | `--name` on `agent-bus register` |
-| Peer ID of the current session | `AGENT_BUS_PEER_ID`, else `<harness>:<session id>` from the hosting harness (`PI_SESSION_ID` for omp) or its process ID | `--peer` on most commands |
-| `agy` hook state | `$XDG_STATE_HOME/agent-bus`, else `~/.local/state/agent-bus` | `XDG_STATE_HOME` |
+| Peer name | `AGENT_BUS_NAME`, else `<directory>-<session id prefix>` or `<directory>-<harness>-<pid>` for process-based sessions; when the directory name is `/`, `tmp` or the home directory it is `<harness>-…` instead, and the session prefix is up to 8 characters after dropping characters outside `[A-Za-z0-9_-]` | `--name` on `agent-bus register` |
+| Peer ID of the current session | `AGENT_BUS_PEER_ID`, else `<harness>:<session id>` from the hosting harness (`PI_SESSION_ID` for omp), or `<harness>:<harness>-pid-<pid>` for process-based sessions | `--peer` on most commands |
+| `agy` hook state | `$XDG_STATE_HOME/agent-bus` when `XDG_STATE_HOME` is absolute, else `~/.local/state/agent-bus` | absolute `XDG_STATE_HOME` |
 
 The runtime directory is on a tmpfs in a normal systemd session, so the roster and mailboxes do not survive a reboot. Acknowledged messages are deleted after 7 days and all messages after 30 days.
 
@@ -124,7 +124,7 @@ Source layout:
 | `src/agent_bus/store.py` | SQLite peers and mailbox |
 | `src/agent_bus/daemon.py` | Socket server and request handlers |
 | `src/agent_bus/delivery.py` | Push adapters for omp, `agy`, Muse and opencode |
-| `src/agent_bus/cli.py`, `mcp.py`, `agy_hook.py`, `install.py` | Clients |
+| `src/agent_bus/cli.py`, `mcp.py`, `agy_hook.py`, `install.py`, `registration.py` | Clients (`registration.py` builds the shared `register` request for the CLI and the MCP server) |
 | `src/agent_bus/integrations/omp/agent-bus.ts` | omp extension |
 
 ## Related projects

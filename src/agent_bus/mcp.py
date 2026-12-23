@@ -106,6 +106,7 @@ class McpSession:
         self.peer_id: str | None = core.detect_self_peer_id()
         self.owned_registration = False
         self._stop = threading.Event()
+        self._registration_lock = threading.Lock()
         self._thread: threading.Thread | None = None
 
     def ensure_registered(self) -> str | None:
@@ -124,14 +125,21 @@ class McpSession:
         core.bus_request("register", params, env=env)
         self.peer_id = params["peer_id"]
         self.owned_registration = True
-        self._start_heartbeat(host_pid)
+        self._start_heartbeat(host_pid, params, env)
         return self.peer_id
 
-    def _start_heartbeat(self, host_pid: int) -> None:
+    def _start_heartbeat(self, host_pid: int, params: dict, env: dict[str, str]) -> None:
         def loop() -> None:
             while not self._stop.wait(HEARTBEAT_INTERVAL_S):
                 try:
-                    core.bus_request("heartbeat", {"peer": self.peer_id, "pid": host_pid}, auto_start=False)
+                    try:
+                        core.bus_request("heartbeat", {"peer": self.peer_id, "pid": host_pid}, auto_start=False)
+                    except core.AgentBusError as exc:
+                        if exc.code != "peer_not_found":
+                            raise
+                        with self._registration_lock:
+                            if not self._stop.is_set():
+                                core.bus_request("register", params, env=env, auto_start=False)
                 except core.AgentBusError:
                     pass  # daemon down or the peer was pruned; retry on the next tick
 
@@ -140,12 +148,13 @@ class McpSession:
 
     def close(self) -> None:
         self._stop.set()
-        if self.owned_registration and self.peer_id:
-            try:
-                core.bus_request("deregister", {"peer": self.peer_id}, auto_start=False)
-            except core.AgentBusError:
-                pass
-            self.owned_registration = False
+        with self._registration_lock:
+            if self.owned_registration and self.peer_id:
+                try:
+                    core.bus_request("deregister", {"peer": self.peer_id}, auto_start=False)
+                except core.AgentBusError:
+                    pass
+                self.owned_registration = False
 
 
 def _write_message(msg: dict) -> None:

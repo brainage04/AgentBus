@@ -323,7 +323,7 @@ class Dispatcher:
             }
 
         is_push = recipient["endpoint_kind"] != "mailbox_only"
-        out_of_time = deadline is not None and deadline - time.monotonic() <= core.BROADCAST_MIN_REMAINING_S
+        out_of_time = is_push and deadline is not None and deadline - time.monotonic() <= core.BROADCAST_MIN_REMAINING_S
         if out_of_time:
             status, detail = "failed", "broadcast deadline exceeded; message persisted in mailbox"
         elif is_push:

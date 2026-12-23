@@ -105,6 +105,18 @@ class PushDeliveryTests(BusTestCase):
         thread.join(10)
         self.assertEqual(result["status"], "delivered_push")
 
+    def test_a_slow_push_does_not_fail_a_later_mailbox_recipient_of_the_same_broadcast(self):
+        from unittest import mock
+
+        make_script(self.fakes.log.parent, "muse", "exec sleep 5\n")
+        self.register("muse:m1", harness="muse", session_id="muse-1", name="a-slow", endpoint_kind="muse_cli")
+        self.register("cli:b", name="b-mail")
+        with mock.patch.object(core, "MAX_BROADCAST_WORKERS", 1), mock.patch.object(core, "BROADCAST_DEADLINE_S", 0.6):
+            res = self.rpc("broadcast", body="all hands")
+        statuses = {r["recipient_peer_id"]: r["status"] for r in res["receipts"]}
+        self.assertEqual(statuses, {"muse:m1": "failed", "cli:b": "queued_mailbox"})
+        self.assertEqual(res["failed"], 1)
+
     def test_missing_adapter_binary_is_a_failed_receipt_not_a_crash(self):
         self.register("muse:m1", harness="muse", session_id="muse-1", name="musey", endpoint_kind="muse_cli")
         os.unlink(self.fakes.muse)
